@@ -1,0 +1,25 @@
+# Dependencies
+frontend/node_modules/
+
+# Build output
+dist/
+
+# Environment / secrets
+.env
+deploy.sh
+
+# Uploads
+uploads/
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# Editor / IDE
+.cursor/
+.vscode/
+*.swp
+*.swo
+
+# PHP
+backend/vendor/

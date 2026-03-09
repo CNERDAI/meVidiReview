@@ -1,0 +1,8 @@
+{
+    "name": "mevidireview/backend",
+    "description": "meVidiReview PHP REST API backend",
+    "type": "project",
+    "require": {
+        "php": ">=8.0"
+    }
+}
