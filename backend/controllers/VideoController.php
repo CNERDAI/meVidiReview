@@ -345,11 +345,11 @@ class VideoController {
         $fileId = $video['google_drive_file_id'] ?? '';
         $gdriveToken = trim($_GET['gdrive'] ?? $_GET['gdrive_token'] ?? '');
         $googleApiKey = getenv('GOOGLE_API_KEY') ?: '';
-        $appUrl = getenv('APP_URL') ?: 'https://cnerd.us/projects/mevidireview';
+        $appUrl = getenv('APP_URL') ?: 'http://localhost:5173';
         $appParts = parse_url($appUrl);
         $referer = !empty($appParts['scheme']) && !empty($appParts['host'])
             ? $appParts['scheme'] . '://' . $appParts['host'] . '/'
-            : 'https://cnerd.us/';
+            : 'http://localhost/';
 
         if (!$fileId) {
             Response::error('Google Drive file ID missing', 500);

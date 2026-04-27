@@ -12,7 +12,7 @@ class Mailer {
     }
 
     private static function getFromAddress(): string {
-        return self::env('SENDGRID_FROM_EMAIL') ?: self::env('MAIL_FROM') ?: 'noreply@cnerd.us';
+        return self::env('SENDGRID_FROM_EMAIL') ?: self::env('MAIL_FROM') ?: 'noreply@example.com';
     }
 
     private static function getFromName(): string {

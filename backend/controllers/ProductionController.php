@@ -292,7 +292,7 @@ class ProductionController {
 
         $activityFeed = Comment::getByProduction($id);
 
-        $appUrl = getenv('APP_URL') ?: 'https://cnerd.us/projects/mevidireview';
+        $appUrl = getenv('APP_URL') ?: 'http://localhost:5173';
         $productionUrl = rtrim($appUrl, '/') . '/productions/' . $id;
 
         $sent = 0;

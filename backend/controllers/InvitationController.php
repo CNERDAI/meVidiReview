@@ -86,7 +86,7 @@ class InvitationController {
 
         $mailError = null;
         try {
-            $appUrl = getenv('APP_URL') ?: 'https://cnerd.us/projects/mevidireview';
+            $appUrl = getenv('APP_URL') ?: 'http://localhost:5173';
             $inviteUrl = "{$appUrl}/invite/{$token}";
             Mailer::sendInvitation(
                 $email,
@@ -221,7 +221,7 @@ class InvitationController {
 
             $production = Production::findById($productionId);
             $inviter = User::findById((int) Auth::$user->sub);
-            $appUrl = getenv('APP_URL') ?: 'https://cnerd.us/projects/mevidireview';
+            $appUrl = getenv('APP_URL') ?: 'http://localhost:5173';
             $inviteUrl = "{$appUrl}/invite/{$invitation['token']}";
 
             Mailer::sendInvitation(

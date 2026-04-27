@@ -1,13 +1,9 @@
 <?php
-$host = '82.197.82.82';
-$db   = 'u760413517_mevidireview';
-$user = 'u760413517_mevidireview';
-$pass = 'mikromevidireview0ZAQ!';
+require_once dirname(__DIR__) . '/backend/config/env.php';
+require_once dirname(__DIR__) . '/backend/config/database.php';
 
 try {
-    $pdo = new PDO("mysql:host={$host};dbname={$db};charset=utf8mb4", $user, $pass, [
-        PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
-    ]);
+    $pdo = Database::getConnection();
     echo "Connected.\n";
 
     $stmt = $pdo->query("SHOW COLUMNS FROM `video_assets` LIKE 'source_type'");

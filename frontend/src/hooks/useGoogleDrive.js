@@ -105,11 +105,12 @@ export default function useGoogleDrive() {
           const pending = pendingTokenPromiseRef.current;
           pendingTokenPromiseRef.current = null;
           const type = err?.type || '';
+          const host = window.location.hostname || 'this site';
           const message = type === 'popup_failed_to_open'
-            ? 'Google sign-in popup was blocked. Allow popups for cnerd.us and try again.'
+            ? `Google sign-in popup was blocked. Allow popups for ${host} and try again.`
             : type === 'popup_closed'
               ? 'Google sign-in was closed before access was granted.'
-              : 'Google sign-in could not be opened. Allow popups for cnerd.us and try again.';
+              : `Google sign-in could not be opened. Allow popups for ${host} and try again.`;
           setAuthError(message);
           if (pending) {
             pending.reject(new Error(message));
