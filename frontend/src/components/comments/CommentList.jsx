@@ -2,6 +2,7 @@ import { useState, useEffect, useRef } from 'react';
 import { comments } from '../../services/api';
 import Modal from '../ui/Modal';
 import Button from '../ui/Button';
+import { buildCommentColorMap, getCommentUserKey } from '../../utils/commentColors';
 
 function formatTime(seconds) {
   const n = Number(seconds);
@@ -34,11 +35,6 @@ function getInitial(name) {
   return name[0].toUpperCase();
 }
 
-const AVATAR_COLORS = [
-  'bg-indigo-500', 'bg-amber-500', 'bg-emerald-500',
-  'bg-rose-500', 'bg-cyan-500', 'bg-violet-500',
-];
-
 function findClosestComment(cmts, currentTime) {
   if (!cmts?.length) return null;
   let closest = cmts[0];
@@ -68,7 +64,15 @@ const TrashIcon = () => (
   </svg>
 );
 
-export default function CommentList({ comments: commentsProp = [], currentTime = 0, onJumpToTime, onCommentsChanged, currentUserId }) {
+export default function CommentList({
+  comments: commentsProp = [],
+  currentTime = 0,
+  onJumpToTime,
+  onCommentsChanged,
+  currentUserId,
+  selectedCommentId = null,
+  colorMap,
+}) {
   const listRef = useRef(null);
   const activeRef = useRef(null);
 
@@ -85,17 +89,11 @@ export default function CommentList({ comments: commentsProp = [], currentTime =
   const [previewImage, setPreviewImage] = useState(null);
 
   const sorted = [...commentsProp].sort((a, b) => Number(a.timestamp_seconds ?? 0) - Number(b.timestamp_seconds ?? 0));
-  const activeComment = findClosestComment(sorted, currentTime);
-
-  const userColorMap = {};
-  let colorIdx = 0;
-  for (const c of sorted) {
-    const key = c.user_id ?? c.author_name ?? 'unknown';
-    if (!(key in userColorMap)) {
-      userColorMap[key] = AVATAR_COLORS[colorIdx % AVATAR_COLORS.length];
-      colorIdx++;
-    }
-  }
+  const selectedComment = selectedCommentId
+    ? sorted.find((comment) => String(comment.id) === String(selectedCommentId))
+    : null;
+  const activeComment = selectedComment ?? findClosestComment(sorted, currentTime);
+  const userColorMap = colorMap ?? buildCommentColorMap(sorted);
 
   useEffect(() => {
     const el = activeRef.current;
@@ -157,7 +155,7 @@ export default function CommentList({ comments: commentsProp = [], currentTime =
                 {/* Main comment card - clickable to jump */}
                 <div
                   ref={isActive ? activeRef : undefined}
-                  onClick={() => onJumpToTime?.(Number(comment.timestamp_seconds ?? 0))}
+                  onClick={() => onJumpToTime?.(Number(comment.timestamp_seconds ?? 0), comment.id)}
                   className={`
                     flex-1 rounded-lg border p-3 transition-colors cursor-pointer
                     ${isActive
@@ -166,7 +164,7 @@ export default function CommentList({ comments: commentsProp = [], currentTime =
                   `}
                 >
                   <div className="flex items-start gap-2">
-                    <div className={`flex-shrink-0 w-7 h-7 rounded-full flex items-center justify-center text-xs font-medium text-white ${userColorMap[comment.user_id ?? comment.author_name ?? 'unknown']}`}>
+                    <div className={`flex-shrink-0 w-7 h-7 rounded-full flex items-center justify-center text-xs font-medium text-white ${userColorMap[getCommentUserKey(comment)]?.bgClass ?? 'bg-slate-500'}`}>
                       {getInitial(comment.author_name ?? '?')}
                     </div>
                     <div className="flex-1 min-w-0">

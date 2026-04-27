@@ -59,10 +59,10 @@ class ProductionController {
 
             if ($roleName === 'super_admin') {
                 $productions = Production::getAll($page, $perPage, $search);
-                $total = Production::countAll();
+                $total = Production::countAll($search);
             } else {
                 $productions = Production::getByUser($userId, $page, $perPage, $search);
-                $total = Production::countByUser($userId);
+                $total = Production::countByUser($userId, $search);
             }
 
             Response::success([

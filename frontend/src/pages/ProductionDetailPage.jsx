@@ -524,11 +524,25 @@ export default function ProductionDetailPage() {
                         Review →
                       </Link>
                     )}
+                    {!isDeleted && (
+                      <a
+                        href={videos.getDownloadUrl(video.id, {
+                          gdriveToken: video.source_type === 'google_drive' ? gdrive.getAccessToken() : undefined,
+                        })}
+                        className="ml-auto p-1.5 rounded-lg text-slate-500 hover:text-indigo-400 hover:bg-indigo-500/10 transition-colors"
+                        title="Download video"
+                        download
+                      >
+                        <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+                        </svg>
+                      </a>
+                    )}
                     {isAdmin && (
                       <button
                         type="button"
                         onClick={() => setDeleteTarget(video)}
-                        className={`${isDeleted ? '' : 'ml-auto'} p-1.5 rounded-lg transition-colors ${
+                        className={`${isDeleted ? '' : ''} p-1.5 rounded-lg transition-colors ${
                           isDeleted
                             ? 'text-red-400 hover:text-red-300 hover:bg-red-500/10'
                             : 'text-slate-500 hover:text-red-400 hover:bg-red-500/10'
