@@ -88,11 +88,8 @@ This application is intended to be a simple yet powerful video review tool with 
 
 ### Super Admin Rules
 
-* There is one default Super Admin at platform launch.
-* Default Super Admin email: `mike@cnerd.us`
-* Default password for initial bootstrap: `startup`
-* The default password must be changed immediately on first login.
-* Only one Super Admin exists at first launch.
+* An operator creates the first Super Admin from the server command line with a unique password supplied at setup.
+* Database seeding creates roles only. Re-running setup does not recreate or reset an administrator.
 * Additional Super Admins may be added later by the existing Super Admin.
 * The Super Admin has a dedicated platform dashboard separate from the standard Admin dashboard.
 * The Super Admin can control every user in the system.
@@ -456,7 +453,7 @@ The credentials included in the working draft must be treated as compromised bec
 
 ### Version 1
 
-* Default Super Admin bootstrap account
+* Operator-created Super Admin bootstrap account
 * Super Admin dashboard
 * Auth and email verification
 * User settings console with password change
