@@ -8,7 +8,7 @@ function formatTime(seconds) {
 }
 
 const VideoPlayer = forwardRef(function VideoPlayer(
-  { src, onTimeUpdate, onSeek, onError, markers = [], currentTime },
+  { src, onTimeUpdate, onSeek, onError, markers = [], currentTime, onMarkerClick },
   ref
 ) {
   const videoRef = useRef(null);
@@ -249,14 +249,26 @@ const VideoPlayer = forwardRef(function VideoPlayer(
               style={{ width: `${progressPct}%` }}
             />
             {/* Comment markers */}
-            {markers.map(({ seconds, count }) => {
+            {markers.map((marker) => {
+              const { id, seconds, index = 0, totalAtSecond = 1, authorName, color } = marker;
               const pct = duration > 0 ? (seconds / duration) * 100 : 0;
+              const offset = totalAtSecond > 1 ? (index - ((totalAtSecond - 1) / 2)) * 9 : 0;
               return (
-                <div
-                  key={seconds}
-                  className="absolute top-1/2 -translate-y-1/2 w-2 h-2 rounded-full bg-amber-500 border border-slate-900 shadow-sm"
-                  style={{ left: `${pct}%`, transform: 'translate(-50%, -50%)' }}
-                  title={`${count} comment${count > 1 ? 's' : ''} at ${formatTime(seconds)}`}
+                <button
+                  key={id ?? `${seconds}-${index}`}
+                  type="button"
+                  className="absolute top-1/2 w-2.5 h-2.5 rounded-full border border-slate-950 shadow-sm transition-transform hover:scale-150 focus:outline-none focus:ring-2 focus:ring-white/70"
+                  style={{
+                    left: `calc(${pct}% + ${offset}px)`,
+                    transform: 'translate(-50%, -50%)',
+                    backgroundColor: color ?? '#f59e0b',
+                  }}
+                  title={`${authorName ? `${authorName} comment` : 'Comment'} at ${formatTime(seconds)}`}
+                  aria-label={`${authorName ? `${authorName} comment` : 'Comment'} at ${formatTime(seconds)}`}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onMarkerClick?.(marker);
+                  }}
                 />
               );
             })}

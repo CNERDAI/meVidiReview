@@ -274,10 +274,11 @@ class VideoController {
         $result = self::requireVideoAccess($videoId);
         $video = $result[0];
 
+        $isDownload = isset($_GET['download']) && $_GET['download'] === '1';
         $sourceType = $video['source_type'] ?? 'upload';
 
         if ($sourceType === 'google_drive') {
-            self::streamGoogleDrive($video);
+            self::streamGoogleDrive($video, $isDownload);
             return;
         }
 
@@ -296,6 +297,13 @@ class VideoController {
         header('Content-Length: ' . $fileSize);
         header('Accept-Ranges: bytes');
 
+        if ($isDownload) {
+            $filename = $video['original_filename'] ?? 'video.mp4';
+            header('Content-Disposition: attachment; filename="' . addslashes($filename) . '"');
+        }
+
+        $chunkSize = 262144; // 256 KB for better video throughput
+
         $range = $_SERVER['HTTP_RANGE'] ?? null;
         if ($range !== null && preg_match('/bytes=(\d+)-(\d*)/', $range, $matches)) {
             $start = (int) $matches[1];
@@ -309,7 +317,6 @@ class VideoController {
 
             $fp = fopen($filePath, 'rb');
             fseek($fp, $start);
-            $chunkSize = 8192;
             while ($length > 0 && !feof($fp)) {
                 $read = min($chunkSize, $length);
                 echo fread($fp, $read);
@@ -323,7 +330,7 @@ class VideoController {
         } else {
             $fp = fopen($filePath, 'rb');
             while (!feof($fp)) {
-                echo fread($fp, 8192);
+                echo fread($fp, $chunkSize);
                 if (ob_get_level()) {
                     ob_flush();
                 }
@@ -334,16 +341,22 @@ class VideoController {
         exit;
     }
 
-    private static function streamGoogleDrive(array $video): void {
+    private static function streamGoogleDrive(array $video, bool $isDownload = false): void {
         $fileId = $video['google_drive_file_id'] ?? '';
         $gdriveToken = trim($_GET['gdrive'] ?? $_GET['gdrive_token'] ?? '');
+        $googleApiKey = getenv('GOOGLE_API_KEY') ?: '';
+        $appUrl = getenv('APP_URL') ?: 'http://localhost:5173';
+        $appParts = parse_url($appUrl);
+        $referer = !empty($appParts['scheme']) && !empty($appParts['host'])
+            ? $appParts['scheme'] . '://' . $appParts['host'] . '/'
+            : 'http://localhost/';
 
         if (!$fileId) {
             Response::error('Google Drive file ID missing', 500);
         }
 
-        if (!$gdriveToken) {
-            Response::error('Google Drive access token required for playback. Please sign in again.', 401);
+        if (!$gdriveToken && !$googleApiKey) {
+            Response::error('Google Drive access is not configured. Please sign in again.', 401);
         }
 
         set_time_limit(0);
@@ -353,14 +366,25 @@ class VideoController {
         }
 
         $driveUrl = "https://www.googleapis.com/drive/v3/files/{$fileId}?alt=media";
+        if (!$gdriveToken) {
+            $driveUrl .= '&key=' . rawurlencode($googleApiKey);
+        }
         $mimeType = $video['mime_type'] ?? 'video/mp4';
 
-        $curlHeaders = [
-            'Authorization: Bearer ' . $gdriveToken,
-        ];
+        $curlHeaders = [];
+        if ($gdriveToken) {
+            $curlHeaders[] = 'Authorization: Bearer ' . $gdriveToken;
+        } else {
+            $curlHeaders[] = 'Referer: ' . $referer;
+        }
         $range = $_SERVER['HTTP_RANGE'] ?? null;
         if ($range !== null) {
             $curlHeaders[] = "Range: {$range}";
+        }
+
+        if ($isDownload) {
+            $filename = $video['original_filename'] ?? 'video.mp4';
+            header('Content-Disposition: attachment; filename="' . addslashes($filename) . '"');
         }
 
         $ch = curl_init($driveUrl);

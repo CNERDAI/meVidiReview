@@ -141,20 +141,26 @@ class Production {
         return $stmt->fetchAll(PDO::FETCH_ASSOC);
     }
 
-    public static function countByUser(int $userId): int {
+    public static function countByUser(int $userId, string $search = ''): int {
         $pdo = Database::getConnection();
-        $stmt = $pdo->prepare('
+        $sql = '
             SELECT COUNT(DISTINCT p.id)
             FROM productions p
             INNER JOIN production_users pu ON p.id = pu.production_id AND pu.user_id = ?
             WHERE p.status != ?
-        ');
-        $stmt->execute([$userId, 'deleted']);
+        ';
+        $params = [$userId, 'deleted'];
+        if ($search !== '') {
+            $sql .= ' AND p.title LIKE ?';
+            $params[] = '%' . trim($search) . '%';
+        }
+        $stmt = $pdo->prepare($sql);
+        $stmt->execute($params);
         return (int) $stmt->fetchColumn();
     }
 
-    public static function countAll(): int {
-        return self::countAllInternal(false, '');
+    public static function countAll(string $search = ''): int {
+        return self::countAllInternal(false, $search);
     }
 
     public static function countAllForSuperAdmin(string $search = ''): int {

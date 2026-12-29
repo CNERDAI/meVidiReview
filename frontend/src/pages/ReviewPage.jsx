@@ -9,17 +9,38 @@ import CommentForm from '../components/comments/CommentForm';
 import AIPanel from '../components/video/AIPanel';
 import Button from '../components/ui/Button';
 import useGoogleDrive from '../hooks/useGoogleDrive';
+import { buildCommentColorMap, getCommentUserKey } from '../utils/commentColors';
 
-function aggregateMarkers(commentsList) {
-  const bySeconds = {};
-  for (const c of commentsList || []) {
-    const s = Math.floor(c.timestamp_seconds ?? 0);
-    bySeconds[s] = (bySeconds[s] ?? 0) + 1;
+function buildMarkers(commentsList, colorMap) {
+  const sorted = [...(commentsList || [])].sort((a, b) => {
+    const byTime = Number(a.timestamp_seconds ?? 0) - Number(b.timestamp_seconds ?? 0);
+    if (byTime !== 0) return byTime;
+    return Number(a.id ?? 0) - Number(b.id ?? 0);
+  });
+  const countBySecond = {};
+  const indexBySecond = {};
+
+  for (const c of sorted) {
+    const second = Math.floor(Number(c.timestamp_seconds ?? 0));
+    countBySecond[second] = (countBySecond[second] ?? 0) + 1;
   }
-  return Object.entries(bySeconds).map(([seconds, count]) => ({
-    seconds: parseInt(seconds, 10),
-    count,
-  }));
+
+  return sorted.map((comment) => {
+    const seconds = Math.floor(Number(comment.timestamp_seconds ?? 0));
+    const index = indexBySecond[seconds] ?? 0;
+    indexBySecond[seconds] = index + 1;
+    const totalAtSecond = countBySecond[seconds] ?? 1;
+    const color = colorMap[getCommentUserKey(comment)];
+
+    return {
+      id: comment.id,
+      seconds,
+      index,
+      totalAtSecond,
+      authorName: comment.author_name,
+      color: color?.marker ?? '#f59e0b',
+    };
+  });
 }
 
 export default function ReviewPage() {
@@ -37,6 +58,7 @@ export default function ReviewPage() {
   const [aiPanelOpen, setAiPanelOpen] = useState(false);
   const [videoError, setVideoError] = useState(null);
   const [streamKey, setStreamKey] = useState(0);
+  const [selectedCommentId, setSelectedCommentId] = useState(null);
 
   const fetchData = useCallback(async () => {
     if (!productionId || !videoId) return;
@@ -64,27 +86,54 @@ export default function ReviewPage() {
     }
   }, [productionId, videoId]);
 
+  const refreshComments = useCallback(async () => {
+    if (!videoId) return;
+    try {
+      const commentsRes = await comments.list(videoId);
+      const cmts = commentsRes?.data?.comments ?? commentsRes?.comments ?? [];
+      setCommentsList(Array.isArray(cmts) ? cmts : []);
+    } catch (_) {
+      // Silent — don't disrupt playback for a comment refresh failure
+    }
+  }, [videoId]);
+
   useEffect(() => {
     fetchData();
   }, [fetchData]);
 
+  useEffect(() => {
+    if (!selectedCommentId) return;
+    const selected = commentsList.find((comment) => String(comment.id) === String(selectedCommentId));
+    if (!selected) {
+      setSelectedCommentId(null);
+      return;
+    }
+    const selectedTime = Number(selected.timestamp_seconds ?? 0);
+    if (Math.abs(selectedTime - currentTime) > 1.5) {
+      setSelectedCommentId(null);
+    }
+  }, [commentsList, currentTime, selectedCommentId]);
+
   const handleCommentAdded = () => {
-    fetchData();
+    refreshComments();
   };
 
-  const handleJumpToTime = (seconds) => {
+  const handleJumpToTime = (seconds, commentId = null) => {
+    if (commentId !== null) {
+      setSelectedCommentId(commentId);
+    }
     playerRef.current?.seekTo?.(seconds);
   };
 
   const isGoogleDriveVideo = video?.source_type === 'google_drive';
-  const needsGdriveSignIn = isGoogleDriveVideo && !gdrive.isSignedIn;
   const streamUrl = videoId
     ? videos.getStreamUrl(videoId, {
         gdriveToken: isGoogleDriveVideo ? gdrive.getAccessToken() : undefined,
         _t: streamKey || undefined,
       })
     : null;
-  const markers = aggregateMarkers(commentsList);
+  const commentColorMap = buildCommentColorMap(commentsList);
+  const markers = buildMarkers(commentsList, commentColorMap);
 
   const handleVideoError = useCallback((msg) => {
     setVideoError(msg);
@@ -92,14 +141,8 @@ export default function ReviewPage() {
 
   const handleReSignIn = useCallback(() => {
     setVideoError(null);
+    gdrive.signOut();
     gdrive.signIn();
-    const check = setInterval(() => {
-      if (gdrive.getAccessToken()) {
-        clearInterval(check);
-        setStreamKey((k) => k + 1);
-      }
-    }, 500);
-    setTimeout(() => clearInterval(check), 60000);
   }, [gdrive]);
 
   if (loading) {
@@ -150,34 +193,31 @@ export default function ReviewPage() {
 
           {/* Video player */}
           <div className="flex-1 min-h-0 mb-2">
-            {needsGdriveSignIn ? (
-              <div className="flex flex-col items-center justify-center h-full min-h-[300px] rounded-xl border border-slate-700 bg-slate-800/50 p-8 text-center">
-                <p className="text-slate-300 mb-4">
-                  This video is stored on Google Drive. Sign in with Google to watch it.
-                </p>
-                <Button onClick={gdrive.signIn}>Sign in with Google</Button>
+            <VideoPlayer
+              key={streamKey}
+              ref={playerRef}
+              src={streamUrl}
+              onTimeUpdate={setCurrentTime}
+              onSeek={setCurrentTime}
+              onError={handleVideoError}
+              markers={markers}
+              currentTime={currentTime}
+              onMarkerClick={(marker) => handleJumpToTime(marker.seconds, marker.id)}
+            />
+            {videoError && isGoogleDriveVideo && (
+              <div className="mt-2 p-3 rounded-lg border border-amber-700/50 bg-amber-900/20 text-sm text-amber-300 flex flex-col sm:flex-row sm:items-center gap-3">
+                <span className="flex-1">
+                  Google Drive could not stream this shared file. Sign in with Google if you have access.
+                </span>
+                <Button size="sm" onClick={handleReSignIn}>
+                  Sign in with Google
+                </Button>
               </div>
-            ) : (
-              <>
-                <VideoPlayer
-                  key={streamKey}
-                  ref={playerRef}
-                  src={streamUrl}
-                  onTimeUpdate={setCurrentTime}
-                  onSeek={setCurrentTime}
-                  onError={handleVideoError}
-                  markers={markers}
-                  currentTime={currentTime}
-                />
-                {videoError && isGoogleDriveVideo && (
-                  <div className="mt-2 p-3 rounded-lg border border-amber-700/50 bg-amber-900/20 text-sm text-amber-300 flex items-center gap-3">
-                    <span className="flex-1">Your Google session may have expired.</span>
-                    <Button size="sm" onClick={handleReSignIn}>
-                      Re-sign in with Google
-                    </Button>
-                  </div>
-                )}
-              </>
+            )}
+            {gdrive.authError && (
+              <div className="mt-2 p-3 rounded-lg border border-red-700/50 bg-red-900/20 text-sm text-red-300">
+                {gdrive.authError}
+              </div>
             )}
           </div>
 
@@ -201,8 +241,10 @@ export default function ReviewPage() {
               comments={commentsList}
               currentTime={currentTime}
               onJumpToTime={handleJumpToTime}
-              onCommentsChanged={fetchData}
+              onCommentsChanged={refreshComments}
               currentUserId={user?.id}
+              selectedCommentId={selectedCommentId}
+              colorMap={commentColorMap}
             />
           </div>
 

@@ -59,10 +59,10 @@ class ProductionController {
 
             if ($roleName === 'super_admin') {
                 $productions = Production::getAll($page, $perPage, $search);
-                $total = Production::countAll();
+                $total = Production::countAll($search);
             } else {
                 $productions = Production::getByUser($userId, $page, $perPage, $search);
-                $total = Production::countByUser($userId);
+                $total = Production::countByUser($userId, $search);
             }
 
             Response::success([
@@ -292,7 +292,7 @@ class ProductionController {
 
         $activityFeed = Comment::getByProduction($id);
 
-        $appUrl = getenv('APP_URL') ?: 'https://cnerd.us/projects/mevidireview';
+        $appUrl = getenv('APP_URL') ?: 'http://localhost:5173';
         $productionUrl = rtrim($appUrl, '/') . '/productions/' . $id;
 
         $sent = 0;

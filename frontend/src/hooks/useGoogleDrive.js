@@ -17,6 +17,7 @@ export default function useGoogleDrive() {
   const [isSignedIn, setIsSignedIn] = useState(() => !!getStoredToken());
   const [loading, setLoading] = useState(true);
   const [pickerReady, setPickerReady] = useState(false);
+  const [authError, setAuthError] = useState('');
   const tokenClientRef = useRef(null);
   const accessTokenRef = useRef(getStoredToken());
 
@@ -100,6 +101,21 @@ export default function useGoogleDrive() {
             }
           }
         },
+        error_callback: (err) => {
+          const pending = pendingTokenPromiseRef.current;
+          pendingTokenPromiseRef.current = null;
+          const type = err?.type || '';
+          const host = window.location.hostname || 'this site';
+          const message = type === 'popup_failed_to_open'
+            ? `Google sign-in popup was blocked. Allow popups for ${host} and try again.`
+            : type === 'popup_closed'
+              ? 'Google sign-in was closed before access was granted.'
+              : `Google sign-in could not be opened. Allow popups for ${host} and try again.`;
+          setAuthError(message);
+          if (pending) {
+            pending.reject(new Error(message));
+          }
+        },
       });
     }
   }, [googleConfig]);
@@ -108,7 +124,10 @@ export default function useGoogleDrive() {
 
   const signIn = useCallback(() => {
     if (tokenClientRef.current) {
+      setAuthError('');
       tokenClientRef.current.requestAccessToken({ prompt: 'consent' });
+    } else {
+      setAuthError('Google Drive is still loading. Please try again in a moment.');
     }
   }, []);
 
@@ -120,6 +139,7 @@ export default function useGoogleDrive() {
       /* ignore */
     }
     setIsSignedIn(false);
+    setAuthError('');
     pendingTokenPromiseRef.current = null;
   }, []);
 
@@ -127,9 +147,12 @@ export default function useGoogleDrive() {
   const ensureTokenWithConsent = useCallback(() => {
     return new Promise((resolve, reject) => {
       if (!tokenClientRef.current) {
-        reject(new Error('Google Drive not ready'));
+        const message = 'Google Drive not ready';
+        setAuthError(message);
+        reject(new Error(message));
         return;
       }
+      setAuthError('');
       pendingTokenPromiseRef.current = { resolve, reject };
       tokenClientRef.current.requestAccessToken({ prompt: 'consent' });
     });
@@ -208,6 +231,7 @@ export default function useGoogleDrive() {
     loading,
     signIn,
     signOut,
+    authError,
     openPicker,
     makeFilePublic,
     ensureTokenWithConsent,

@@ -196,6 +196,15 @@ export const videos = {
     const qs = params.toString();
     return qs ? `${base}?${qs}` : base;
   },
+  getDownloadUrl: (videoId, options = {}) => {
+    const token = getToken();
+    const base = `${API_BASE}/videos/${videoId}/stream`;
+    const params = new URLSearchParams();
+    if (token) params.set('token', token);
+    params.set('download', '1');
+    if (options.gdriveToken) params.set('gdrive', options.gdriveToken);
+    return `${base}?${params.toString()}`;
+  },
   delete: (videoId) => apiFetch(`/videos/${videoId}`, { method: 'DELETE' }),
 };
 
