@@ -1,58 +1,74 @@
 <?php
+
+if (PHP_SAPI !== 'cli') {
+    http_response_code(404);
+    exit;
+}
+
 require_once __DIR__ . '/config/env.php';
 require_once __DIR__ . '/config/database.php';
 
-header('Content-Type: application/json');
+if ($argc > 2 || ($argc === 2 && !str_starts_with($argv[1], '--create-admin='))) {
+    fwrite(STDERR, "Usage: php backend/setup_db.php [--create-admin=EMAIL]\n");
+    exit(1);
+}
 
-$secretKey = $_GET['key'] ?? '';
-if ($secretKey !== 'mevidi_setup_2024_temp') {
-    http_response_code(403);
-    echo json_encode(['error' => 'Invalid setup key']);
-    exit;
+$adminEmail = null;
+if ($argc === 2) {
+    $adminEmail = substr($argv[1], strlen('--create-admin='));
+    $password = rtrim(stream_get_contents(STDIN, 75), "\r\n");
+    if (strlen($adminEmail) > 255 || !filter_var($adminEmail, FILTER_VALIDATE_EMAIL)
+        || strlen($password) < 16 || strlen($password) > 72 || str_contains($password, "\0")) {
+        fwrite(STDERR, "Supply a valid administrator email and a unique password of 16 to 72 bytes on stdin.\n");
+        exit(1);
+    }
+    $passwordHash = password_hash($password, PASSWORD_DEFAULT);
+    unset($password);
 }
 
 try {
     $db = Database::getConnection();
-    $results = [];
 
-    $files = [
-        dirname(__DIR__) . '/database/schema.sql',
-        dirname(__DIR__) . '/database/seed.sql',
-    ];
-
-    foreach ($files as $filePath) {
-        if (!file_exists($filePath)) {
-            $results[] = ['status' => 'skip', 'file' => basename($filePath), 'error' => 'File not found'];
-            continue;
+    foreach (['schema.sql', 'seed.sql'] as $filename) {
+        $sql = file_get_contents(dirname(__DIR__) . '/database/' . $filename);
+        if ($sql === false) {
+            throw new RuntimeException('Could not read database setup SQL.');
         }
-
-        $sql = file_get_contents($filePath);
-
-        // Remove single-line comments
-        $sql = preg_replace('/--.*$/m', '', $sql);
-        // Remove multi-line comments
-        $sql = preg_replace('/\/\*.*?\*\//s', '', $sql);
-
-        $statements = array_filter(array_map('trim', explode(';', $sql)));
-
-        foreach ($statements as $stmt) {
-            if (empty($stmt)) continue;
-            try {
-                $db->exec($stmt);
-                $label = substr(preg_replace('/\s+/', ' ', $stmt), 0, 100);
-                $results[] = ['status' => 'ok', 'query' => $label];
-            } catch (PDOException $e) {
-                $results[] = [
-                    'status' => 'error',
-                    'query' => substr(preg_replace('/\s+/', ' ', $stmt), 0, 100),
-                    'error' => $e->getMessage(),
-                ];
-            }
+        $sql = preg_replace('/^\h*--.*$/m', '', $sql);
+        foreach (array_filter(array_map('trim', explode(';', $sql))) as $statement) {
+            $db->exec($statement);
         }
     }
 
-    echo json_encode(['success' => true, 'results' => $results], JSON_PRETTY_PRINT);
-} catch (Exception $e) {
-    http_response_code(500);
-    echo json_encode(['error' => $e->getMessage()]);
+    if ($adminEmail !== null) {
+        $db->beginTransaction();
+        $roleId = $db->query("SELECT id FROM roles WHERE name = 'super_admin' FOR UPDATE")->fetchColumn();
+        if ($roleId === false) {
+            throw new RuntimeException('Super administrator role is missing.');
+        }
+
+        $existingAdmin = $db->prepare('SELECT id FROM users WHERE role_id = ? LIMIT 1 FOR UPDATE');
+        $existingAdmin->execute([$roleId]);
+        if ($existingAdmin->fetchColumn() !== false) {
+            $db->rollBack();
+            fwrite(STDERR, "A super administrator already exists. Setup did not change the account.\n");
+            exit(1);
+        }
+
+        $admin = $db->prepare(
+            "INSERT INTO users (name, email, password_hash, role_id, is_email_verified, is_admin_approved)
+             VALUES ('Platform Administrator', ?, ?, ?, 1, 1)"
+        );
+        $admin->execute([$adminEmail, $passwordHash, $roleId]);
+        $db->commit();
+        fwrite(STDOUT, "Initial super administrator created.\n");
+    }
+
+    fwrite(STDOUT, "Database setup complete.\n");
+} catch (Throwable $error) {
+    if (isset($db) && $db->inTransaction()) {
+        $db->rollBack();
+    }
+    fwrite(STDERR, "Database setup failed. Check the connection, permissions, schema, and whether the email is already registered.\n");
+    exit(1);
 }

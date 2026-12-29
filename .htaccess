@@ -5,6 +5,7 @@
     RewriteRule ^api/(.*)$ backend/api/index.php [QSA,L]
 
     # Block direct access to backend source, database, and uploads
+    RewriteRule ^backend/(setup_db|run_migration|api/migrate_gdrive)\.php$ - [F,L,NC]
     RewriteRule ^backend/config/ - [F,L]
     RewriteRule ^backend/controllers/ - [F,L]
     RewriteRule ^backend/middleware/ - [F,L]

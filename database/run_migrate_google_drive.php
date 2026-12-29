@@ -1,6 +1,11 @@
 <?php
-require_once dirname(__DIR__) . '/backend/config/env.php';
-require_once dirname(__DIR__) . '/backend/config/database.php';
+if (PHP_SAPI !== 'cli') {
+    http_response_code(404);
+    exit;
+}
+
+require_once __DIR__ . '/../backend/config/env.php';
+require_once __DIR__ . '/../backend/config/database.php';
 
 try {
     $pdo = Database::getConnection();
@@ -27,6 +32,6 @@ try {
 
     echo "Migration complete!\n";
 } catch (PDOException $e) {
-    echo "Error: " . $e->getMessage() . "\n";
+    fwrite(STDERR, "Google Drive migration failed. Check the database configuration and schema.\n");
     exit(1);
 }
